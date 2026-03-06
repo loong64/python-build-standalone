@@ -32,7 +32,7 @@ jobs:
   release-gate:
     name: release-gate
     runs-on: ubuntu-latest
-    environment: release-gate
+    # environment: release-gate
     steps:
       - if: ${{ inputs.rehearse-signing && (inputs.dry-run || inputs.sha != '') }}
         run: |
@@ -82,7 +82,7 @@ jobs:
     needs: release-gate
     if: ${{ !inputs.rehearse-signing }}
     runs-on: ubuntu-latest
-    environment: release
+    # environment: release
     steps:
       - run: echo "Release deployment approved"
 
@@ -92,8 +92,8 @@ jobs:
     if: ${{ !inputs.dry-run }}
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-    runs-on: depot-ubuntu-24.04-8
-    environment: release
+    runs-on: ubuntu-latest
+    # environment: release
 
     permissions:
       contents: write
@@ -142,7 +142,7 @@ jobs:
     needs: [release-deployment, release]
     # Dry runs skip the GitHub release job and still need the release deployment.
     if: ${{ !cancelled() && needs.release-deployment.result == 'success' && (inputs.dry-run || needs.release.result == 'success') }}
-    runs-on: depot-ubuntu-24.04-8
+    runs-on: ubuntu-24.04
     environment: release
     permissions:
       actions: read # dry runs fetch build artifacts
@@ -190,6 +190,7 @@ jobs:
           echo "directory=$directory" >> "$GITHUB_OUTPUT"
 
       - name: Publish archives to Astral mirror
+        if: ${{ github.repository == 'astral-sh/python-build-standalone' }}
         uses: astral-sh/github-actions/upload-r2@46d9685eed35b39a3d83a8dde3a3b4e1bff97a8a # 2026.11.19.0
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.MIRROR_R2_ACCESS_KEY_ID }}
@@ -207,6 +208,7 @@ jobs:
           dry-run: ${{ inputs.dry-run }}
 
       - name: Publish SHA256SUMS to Astral mirror
+        if: ${{ github.repository == 'astral-sh/python-build-standalone' }}
         uses: astral-sh/github-actions/upload-r2@46d9685eed35b39a3d83a8dde3a3b4e1bff97a8a # 2026.11.19.0
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.MIRROR_R2_ACCESS_KEY_ID }}
@@ -273,6 +275,7 @@ jobs:
         run: echo "BRANCH_NAME=update-versions-$TAG-$(date +%s)" >> $GITHUB_ENV
 
       - name: Get versions token
+        if: ${{ github.repository == 'astral-sh/python-build-standalone' }}
         id: token
         uses: astral-sh/github-actions/simple-token-service@61a5a2c7e0df1c0caf46fe5d1e74a4cb8a7205f8 # 2026.11.16.1
         with:
@@ -286,10 +289,10 @@ jobs:
       - name: Checkout versions repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: astral-sh/versions
+          repository: loong64/versions
           ref: main
           path: astral-versions
-          token: ${{ steps.token.outputs.token }}
+          token: ${{ secrets.ASTRAL_VERSIONS_PAT }}
           persist-credentials: false
 
       - name: Update versions
@@ -310,7 +313,7 @@ jobs:
       - name: Create Pull Request
         env:
           TAG: ${{ github.event.inputs.tag }}
-          GH_TOKEN: ${{ steps.token.outputs.token }}
+          GH_TOKEN: ${{ secrets.ASTRAL_VERSIONS_PAT }}
         working-directory: astral-versions
         run: |
           pull_request_title="Update python-build-standalone versions for $TAG"
@@ -328,7 +331,7 @@ jobs:
 
       - name: Merge Pull Request
         env:
-          GH_TOKEN: ${{ steps.token.outputs.token }}
+          GH_TOKEN: ${{ secrets.ASTRAL_VERSIONS_PAT }}
         working-directory: astral-versions
         run: |
           # Wait for PR to be created before merging
@@ -338,7 +341,7 @@ jobs:
 
   publish-docs:
     needs: update-versions
-    if: ${{ !inputs.dry-run }}
+    if: ${{ github.repository == 'astral-sh/python-build-standalone' }}
     uses: $/.github/workflows/publish-docs.yml
     secrets:
       RELEASES_STS_API_URL: ${{ secrets.RELEASES_STS_API_URL }}
